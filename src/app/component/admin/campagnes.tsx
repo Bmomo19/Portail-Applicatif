@@ -1,9 +1,10 @@
 'use client';
 
 import { Campagne, CampagneView } from '@/types/campagne';
-import { Loader2, Plus, Save, X, Eye, Users, Download } from 'lucide-react';
+import { Loader2, Plus, Save, X, Eye, Users, Download, Pencil, Trash2 } from 'lucide-react';
 import React, { useState } from 'react';
 import ExcelJS from 'exceljs';
+import { EMAIL_REGEX, MAX_VIDEO_SIZE, UPLOAD_VIDEO_EXTENSIONS, getExtension } from '@/utils/campagne';
 
 interface AdminCampagnesComponentProps {
     campagnes: Campagne[];
@@ -12,15 +13,48 @@ interface AdminCampagnesComponentProps {
     fetchCampagnes: () => Promise<void>;
 }
 
-const ALLOWED_EXTENSIONS = ['.mp4', '.webm', '.mov', '.avi', '.mkv'];
+const EMPTY_FORM = { titre: '', description: '', email: '' };
+
+async function readError(response: Response, fallback: string): Promise<string> {
+    const data = await response.json().catch(() => ({}));
+    return data.error || fallback;
+}
+
+// fetch() ne donne pas accès à la progression de l'envoi : on passe par XMLHttpRequest
+function uploadWithProgress(body: FormData, onProgress: (percent: number) => void): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/admin/campagnes');
+        xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) onProgress(Math.round((e.loaded * 100) / e.total));
+        };
+        xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+                resolve();
+                return;
+            }
+            let message = `Erreur ${xhr.status} lors de l'envoi`;
+            try {
+                message = JSON.parse(xhr.responseText).error || message;
+            } catch {
+                // Réponse non JSON : on garde le message générique
+            }
+            reject(new Error(message));
+        };
+        xhr.onerror = () => reject(new Error('Erreur réseau pendant l\'envoi de la vidéo'));
+        xhr.send(body);
+    });
+}
 
 const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campagnes, isLoading, loadError, fetchCampagnes }) => {
 
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [formData, setFormData] = useState({ titre: '', description: '', userSaisie: '' });
+    const [editingCampagne, setEditingCampagne] = useState<Campagne | null>(null);
+    const [formData, setFormData] = useState(EMPTY_FORM);
     const [videoFile, setVideoFile] = useState<File | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [isSaving, setIsSaving] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
     const [viewsCampagne, setViewsCampagne] = useState<Campagne | null>(null);
     const [views, setViews] = useState<CampagneView[]>([]);
@@ -29,18 +63,25 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
 
     const [actionError, setActionError] = useState<string | null>(null);
 
-    const openModal = () => {
-        setFormData({ titre: '', description: '', userSaisie: '' });
+    // campagne fournie : modification (titre/description) ; sinon création avec upload
+    const openModal = (campagne?: Campagne) => {
+        setEditingCampagne(campagne ?? null);
+        setFormData(campagne
+            ? { titre: campagne.titre, description: campagne.description ?? '', email: '' }
+            : EMPTY_FORM);
         setVideoFile(null);
         setErrors({});
+        setUploadProgress(null);
         setIsModalOpen(true);
     };
 
     const closeModal = () => {
         setIsModalOpen(false);
-        setFormData({ titre: '', description: '', userSaisie: '' });
+        setEditingCampagne(null);
+        setFormData(EMPTY_FORM);
         setVideoFile(null);
         setErrors({});
+        setUploadProgress(null);
     };
 
     const validateForm = () => {
@@ -50,18 +91,19 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
             newErrors.titre = 'Le titre est requis';
         }
 
-        if (!formData.userSaisie.trim()) {
-            newErrors.userSaisie = 'Votre email est requis';
-        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.userSaisie.trim())) {
-            newErrors.userSaisie = 'Email invalide';
+        if (!formData.email.trim()) {
+            newErrors.email = 'Votre email est requis';
+        } else if (!EMAIL_REGEX.test(formData.email.trim())) {
+            newErrors.email = 'Email invalide';
         }
 
-        if (!videoFile) {
-            newErrors.video = 'Le fichier vidéo est requis';
-        } else {
-            const ext = videoFile.name.slice(videoFile.name.lastIndexOf('.')).toLowerCase();
-            if (!ALLOWED_EXTENSIONS.includes(ext)) {
-                newErrors.video = `Format non supporté (${ALLOWED_EXTENSIONS.join(', ')})`;
+        if (!editingCampagne) {
+            if (!videoFile) {
+                newErrors.video = 'Le fichier vidéo est requis';
+            } else if (!UPLOAD_VIDEO_EXTENSIONS.includes(getExtension(videoFile.name))) {
+                newErrors.video = `Format non supporté (${UPLOAD_VIDEO_EXTENSIONS.join(', ')})`;
+            } else if (videoFile.size > MAX_VIDEO_SIZE) {
+                newErrors.video = `La vidéo dépasse la taille maximale autorisée (${MAX_VIDEO_SIZE / (1024 * 1024)} Mo)`;
             }
         }
 
@@ -72,33 +114,70 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!validateForm() || !videoFile) return;
+        if (!validateForm()) return;
 
         setIsSaving(true);
 
         try {
-            const body = new FormData();
-            body.append('titre', formData.titre.trim());
-            body.append('description', formData.description.trim());
-            body.append('userSaisie', formData.userSaisie.trim());
-            body.append('video', videoFile);
+            if (editingCampagne) {
+                const response = await fetch(`/api/admin/campagnes/${editingCampagne.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        titre: formData.titre.trim(),
+                        description: formData.description.trim(),
+                        userModif: formData.email.trim(),
+                    }),
+                });
 
-            const response = await fetch('/api/admin/campagnes', {
-                method: 'POST',
-                body,
-            });
+                if (!response.ok) {
+                    throw new Error(await readError(response, 'Erreur lors de la modification'));
+                }
+            } else if (videoFile) {
+                // Champs texte avant le fichier : le serveur lit le corps au fil de l'eau
+                const body = new FormData();
+                body.append('titre', formData.titre.trim());
+                body.append('description', formData.description.trim());
+                body.append('userSaisie', formData.email.trim());
+                body.append('video', videoFile);
 
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error || 'Erreur lors de l\'envoi');
+                setUploadProgress(0);
+                await uploadWithProgress(body, setUploadProgress);
             }
 
             await fetchCampagnes();
             closeModal();
         } catch (error) {
             setErrors({ submit: error instanceof Error ? error.message : 'Erreur inconnue' });
+            setUploadProgress(null);
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    const handleDelete = async (campagne: Campagne) => {
+        const vues = campagne.viewCount ?? 0;
+        const confirmed = window.confirm(
+            `Supprimer définitivement « ${campagne.titre} » ?\n\n` +
+            `Le fichier vidéo et ${vues} vue${vues > 1 ? 's' : ''} enregistrée${vues > 1 ? 's' : ''} seront perdus. ` +
+            'Pour simplement masquer la vidéo, utilisez plutôt le statut « Inactif ».'
+        );
+        if (!confirmed) return;
+
+        setActionError(null);
+        try {
+            const response = await fetch(`/api/admin/campagnes/${campagne.id}`, { method: 'DELETE' });
+
+            if (!response.ok) {
+                throw new Error(await readError(response, 'Erreur lors de la suppression'));
+            }
+
+            await fetchCampagnes();
+        } catch (error) {
+            console.error('Error deleting campagne:', error);
+            setActionError(
+                `« ${campagne.titre} » : ${error instanceof Error ? error.message : 'Erreur inconnue'}`
+            );
         }
     };
 
@@ -143,8 +222,7 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
             });
 
             if (!response.ok) {
-                const data = await response.json().catch(() => ({}));
-                throw new Error(data.error || 'Erreur lors de la mise à jour');
+                throw new Error(await readError(response, 'Erreur lors de la mise à jour'));
             }
 
             await fetchCampagnes();
@@ -180,7 +258,7 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
             sheet.addRow({
                 nomPrenom: v.nomPrenom,
                 email: v.email,
-                nbVue: v.nbVue ?? 1,
+                nbVue: v.nbVue ?? 0,
                 dateView: v.dateView ? new Date(v.dateView).toLocaleString('fr-FR') : '',
             });
         });
@@ -200,7 +278,8 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
         URL.revokeObjectURL(url);
     };
 
-    if (isLoading) {
+    // Spinner plein écran au premier chargement seulement : les rechargements après une action gardent le tableau affiché
+    if (isLoading && campagnes.length === 0) {
         return (
             <div className="flex items-center justify-center min-h-screen">
                 <Loader2 size={48} className="text-blue-600 animate-spin" />
@@ -217,7 +296,7 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
                         {campagnes.length} video{campagnes.length > 1 ? 's' : ''} au total
                     </p>
                 </div>
-                <button onClick={openModal} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2 transition-colors">
+                <button onClick={() => openModal()} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2 transition-colors">
                     <Plus size={20} />
                     Ajouter une video
                 </button>
@@ -306,13 +385,29 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
                                         </button>
                                     </td>
                                     <td className="px-6 py-4">
-                                        <button
-                                            onClick={(e) => { e.stopPropagation(); openViewsModal(campagne); }}
-                                            className="text-blue-600 hover:text-blue-800 p-1 hover:bg-blue-50 rounded transition-colors inline-flex"
-                                            title="Voir la liste des visionnages"
-                                        >
-                                            <Eye size={18} />
-                                        </button>
+                                        <div className="flex items-center gap-1">
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); openViewsModal(campagne); }}
+                                                className="text-blue-600 hover:text-blue-800 p-1 hover:bg-blue-50 rounded transition-colors inline-flex"
+                                                title="Voir la liste des visionnages"
+                                            >
+                                                <Eye size={18} />
+                                            </button>
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); openModal(campagne); }}
+                                                className="text-gray-600 hover:text-gray-800 p-1 hover:bg-gray-100 rounded transition-colors inline-flex"
+                                                title="Modifier le titre et la description"
+                                            >
+                                                <Pencil size={18} />
+                                            </button>
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); handleDelete(campagne); }}
+                                                className="text-red-600 hover:text-red-800 p-1 hover:bg-red-50 rounded transition-colors inline-flex"
+                                                title="Supprimer définitivement"
+                                            >
+                                                <Trash2 size={18} />
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))
@@ -325,7 +420,7 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
                     <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
                         <div className="px-6 py-4 border-b flex items-center text-gray-700 justify-between bg-linear-to-r from-blue-50 to-white">
-                            <h2 className="text-xl font-semibold">Nouvelle video</h2>
+                            <h2 className="text-xl font-semibold">{editingCampagne ? 'Modifier la vidéo' : 'Nouvelle vidéo'}</h2>
                             <button onClick={closeModal} className="text-gray-400 hover:text-gray-600 transition-colors" disabled={isSaving}>
                                 <X size={24} />
                             </button>
@@ -357,28 +452,47 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
                                 </div>
 
                                 <div>
-                                    <label htmlFor="userSaisie" className="block text-sm font-medium text-gray-700 mb-2">
+                                    <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
                                         Votre email <span className="text-red-500">*</span>
                                     </label>
-                                    <input type="email" id="userSaisie" value={formData.userSaisie}
-                                        onChange={(e) => setFormData({ ...formData, userSaisie: e.target.value })}
-                                        className={`w-full px-4 py-2.5 text-sm font-semibold text-gray-700 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none ${errors.userSaisie ? 'border-red-300 bg-red-50' : 'border-gray-300'}`}
+                                    <input type="email" id="email" value={formData.email}
+                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                        className={`w-full px-4 py-2.5 text-sm font-semibold text-gray-700 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none ${errors.email ? 'border-red-300 bg-red-50' : 'border-gray-300'}`}
                                         placeholder="prenom.nom@fidra.ci"
                                     />
-                                    {errors.userSaisie && <p className="mt-1 text-sm text-red-600">{errors.userSaisie}</p>}
+                                    {editingCampagne && (
+                                        <p className="mt-1 text-xs text-gray-500">Enregistré comme auteur de la modification</p>
+                                    )}
+                                    {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
                                 </div>
 
-                                <div>
-                                    <label htmlFor="video" className="block text-sm font-medium text-gray-700 mb-2">
-                                        Fichier vidéo <span className="text-red-500">*</span>
-                                    </label>
-                                    <input type="file" id="video" accept="video/*"
-                                        onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
-                                        className={`w-full px-4 py-2.5 text-sm text-gray-700 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none ${errors.video ? 'border-red-300 bg-red-50' : 'border-gray-300'}`}
-                                    />
-                                    <p className="mt-1 text-xs text-gray-500">Formats acceptés : {ALLOWED_EXTENSIONS.join(', ')}</p>
-                                    {errors.video && <p className="mt-1 text-sm text-red-600">{errors.video}</p>}
-                                </div>
+                                {!editingCampagne && (
+                                    <div>
+                                        <label htmlFor="video" className="block text-sm font-medium text-gray-700 mb-2">
+                                            Fichier vidéo <span className="text-red-500">*</span>
+                                        </label>
+                                        <input type="file" id="video" accept={UPLOAD_VIDEO_EXTENSIONS.join(',')} disabled={isSaving}
+                                            onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                                            className={`w-full px-4 py-2.5 text-sm text-gray-700 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none ${errors.video ? 'border-red-300 bg-red-50' : 'border-gray-300'}`}
+                                        />
+                                        <p className="mt-1 text-xs text-gray-500">
+                                            Formats acceptés : {UPLOAD_VIDEO_EXTENSIONS.join(', ')} — {MAX_VIDEO_SIZE / (1024 * 1024)} Mo maximum
+                                        </p>
+                                        {errors.video && <p className="mt-1 text-sm text-red-600">{errors.video}</p>}
+                                    </div>
+                                )}
+
+                                {uploadProgress !== null && (
+                                    <div>
+                                        <div className="flex justify-between text-sm text-gray-600 mb-1">
+                                            <span>{uploadProgress < 100 ? 'Envoi de la vidéo…' : 'Enregistrement…'}</span>
+                                            <span>{uploadProgress} %</span>
+                                        </div>
+                                        <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                                            <div className="h-full bg-blue-600 transition-all" style={{ width: `${uploadProgress}%` }} />
+                                        </div>
+                                    </div>
+                                )}
 
                                 {errors.submit && (
                                     <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
@@ -398,12 +512,12 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
                                 {isSaving ? (
                                     <>
                                         <Loader2 size={16} className="animate-spin" />
-                                        Envoi...
+                                        {editingCampagne ? 'Enregistrement...' : 'Envoi...'}
                                     </>
                                 ) : (
                                     <>
                                         <Save size={16} />
-                                        Créer
+                                        {editingCampagne ? 'Enregistrer' : 'Créer'}
                                     </>
                                 )}
                             </button>
@@ -449,7 +563,9 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
                                             <tr key={view.id}>
                                                 <td className="px-4 py-2 text-sm text-gray-900">{view.nomPrenom}</td>
                                                 <td className="px-4 py-2 text-sm text-gray-500">{view.email}</td>
-                                                <td className="px-4 py-2 text-sm text-gray-500">{view.nbVue ?? 1}</td>
+                                                <td className="px-4 py-2 text-sm text-gray-500">
+                                                    {view.nbVue ? view.nbVue : <span className="text-gray-400">0 (non lancé)</span>}
+                                                </td>
                                                 <td className="px-4 py-2 text-sm text-gray-500">
                                                     {view.dateView ? new Date(view.dateView).toLocaleString('fr-FR') : ''}
                                                 </td>

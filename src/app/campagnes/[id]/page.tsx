@@ -1,10 +1,19 @@
 // src/app/campagnes/[id]/page.tsx
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Campagne } from '@/types/campagne';
 import { ArrowLeft, Loader2, AlertCircle, PlayCircle } from 'lucide-react';
+
+// Identité mémorisée dans le navigateur pour pré-remplir le formulaire au prochain visionnage
+const IDENTITY_STORAGE_KEY = 'campagne_identity';
+
+interface StoredIdentity {
+    nom: string;
+    prenom: string;
+    email: string;
+}
 
 export default function CampagneViewerPage() {
     const params = useParams();
@@ -18,12 +27,38 @@ export default function CampagneViewerPage() {
     const [email, setEmail] = useState('');
     const [formError, setFormError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [viewId, setViewId] = useState<number | null>(null);
+    const [viewToken, setViewToken] = useState<string | null>(null);
+    const playCounted = useRef(false);
 
     useEffect(() => {
         fetchCampagne();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [params.id]);
+
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem(IDENTITY_STORAGE_KEY);
+            if (saved) {
+                const identity: Partial<StoredIdentity> = JSON.parse(saved);
+                setNom(identity.nom || '');
+                setPrenom(identity.prenom || '');
+                setEmail(identity.email || '');
+            }
+        } catch {
+            // Stockage indisponible ou corrompu : le formulaire reste vide
+        }
+    }, []);
+
+    // Compte une vue au premier lancement de la lecture (les reprises après pause ne comptent pas)
+    const handlePlay = () => {
+        if (playCounted.current || !viewToken) return;
+        playCounted.current = true;
+        fetch(`/api/campagnes/${params.id}/view/play`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: viewToken }),
+        }).catch((err) => console.error('Erreur lors du comptage de la vue:', err));
+    };
 
     const fetchCampagne = async () => {
         try {
@@ -67,7 +102,14 @@ export default function CampagneViewerPage() {
                 throw new Error(data.error || 'Erreur lors de l\'enregistrement');
             }
 
-            setViewId(data.viewId);
+            try {
+                const identity: StoredIdentity = { nom: nom.trim(), prenom: prenom.trim(), email: email.trim() };
+                localStorage.setItem(IDENTITY_STORAGE_KEY, JSON.stringify(identity));
+            } catch {
+                // Stockage indisponible : pas de pré-remplissage la prochaine fois
+            }
+
+            setViewToken(data.token);
         } catch (err) {
             setFormError(err instanceof Error ? err.message : 'Erreur inconnue');
         } finally {
@@ -117,7 +159,7 @@ export default function CampagneViewerPage() {
             </div>
 
             <div className="flex-1 flex items-center justify-center p-6">
-                {viewId === null ? (
+                {viewToken === null ? (
                     <div className="bg-white rounded-xl shadow-lg max-w-md w-full p-8">
                         <h2 className="text-xl font-bold text-gray-800 mb-2">Avant de visionner cette vidéo</h2>
                         <p className="text-gray-600 mb-6 text-sm">
@@ -197,7 +239,8 @@ export default function CampagneViewerPage() {
                         controlsList={!campagne.telechargementAutorise ? 'nodownload' : undefined}
                         onContextMenu={(e) => { if (!campagne.telechargementAutorise) e.preventDefault(); }}
                         className="w-full max-w-4xl max-h-[75vh] rounded-lg shadow-lg bg-black"
-                        src={`/api/campagnes/${params.id}/stream?viewId=${viewId}`}
+                        onPlay={handlePlay}
+                        src={`/api/campagnes/${params.id}/stream?token=${encodeURIComponent(viewToken)}`}
                     />
                 )}
             </div>

@@ -1,12 +1,79 @@
 import fs from 'fs';
-import path from 'path';
 import { randomUUID } from 'crypto';
+import { Readable } from 'stream';
+import { pipeline } from 'stream/promises';
+import { ReadableStream as NodeReadableStream } from 'stream/web';
+import busboy from 'busboy';
 import pool from '@/lib/db';
 import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { NextRequest, NextResponse } from 'next/server';
-import { ALLOWED_VIDEO_TYPES, MAX_VIDEO_SIZE, VIDEO_DIR } from '@/lib/campagneStorage';
+import { MAX_VIDEO_SIZE, VIDEO_DIR, removeVideo, resolveVideoPath } from '@/lib/campagneStorage';
+import { EMAIL_REGEX, UPLOAD_VIDEO_EXTENSIONS, getExtension } from '@/utils/campagne';
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_SIZE_LABEL = `${MAX_VIDEO_SIZE / (1024 * 1024)} Mo`;
+
+interface ReceivedUpload {
+    fields: Record<string, string>;
+    originalName: string | null; // nom du fichier envoyé par le client
+    fileName: string | null;     // nom du fichier écrit dans VIDEO_DIR (null si format refusé)
+    tooLarge: boolean;
+}
+
+// Lit le corps multipart au fil de l'eau : la vidéo est écrite directement sur disque
+// au lieu d'être chargée en mémoire (request.formData() bufferise tout le fichier).
+async function receiveUpload(request: NextRequest): Promise<ReceivedUpload> {
+    const upload: ReceivedUpload = { fields: {}, originalName: null, fileName: null, tooLarge: false };
+    let fileWrite: Promise<void> = Promise.resolve();
+
+    try {
+        await new Promise<void>((resolve, reject) => {
+            const parser = busboy({
+                headers: Object.fromEntries(request.headers),
+                limits: { fileSize: MAX_VIDEO_SIZE, files: 1, fields: 10, fieldSize: 64 * 1024 },
+            });
+
+            parser.on('field', (name, value) => {
+                upload.fields[name] = value;
+            });
+
+            parser.on('file', (name, file, info) => {
+                if (name !== 'video' || upload.originalName !== null) {
+                    file.resume();
+                    return;
+                }
+
+                upload.originalName = info.filename;
+                const ext = getExtension(info.filename);
+                if (!UPLOAD_VIDEO_EXTENSIONS.includes(ext)) {
+                    file.resume();
+                    return;
+                }
+
+                upload.fileName = `${Date.now()}-${randomUUID()}${ext}`;
+                file.on('limit', () => {
+                    upload.tooLarge = true;
+                });
+                fileWrite = pipeline(file, fs.createWriteStream(resolveVideoPath(upload.fileName)));
+                // L'erreur éventuelle est relevée par le `await fileWrite` plus bas
+                fileWrite.catch(() => {});
+            });
+
+            parser.on('close', resolve);
+            parser.on('error', reject);
+
+            const body = Readable.fromWeb(request.body as NodeReadableStream);
+            body.on('error', reject); // client qui interrompt l'envoi
+            body.pipe(parser);
+        });
+
+        await fileWrite;
+        return upload;
+    } catch (error) {
+        await fileWrite.catch(() => {});
+        if (upload.fileName) await removeVideo(upload.fileName);
+        throw error;
+    }
+}
 
 // GET - Liste de toutes les campagnes, actives ou non (admin)
 export async function GET() {
@@ -49,44 +116,48 @@ export async function GET() {
 // POST - Ajouter une campagne (admin, sans authentification : l'email est saisi manuellement)
 export async function POST(request: NextRequest) {
     try {
-        const formData = await request.formData();
-
-        const titre = (formData.get('titre') as string | null)?.trim();
-        const description = (formData.get('description') as string | null)?.trim() || null;
-        const userSaisie = (formData.get('userSaisie') as string | null)?.trim();
-        const video = formData.get('video') as File | null;
-
-        if (!titre || !userSaisie || !video) {
-            return NextResponse.json(
-                { error: 'Titre, email et vidéo sont requis' },
-                { status: 400 }
-            );
+        if (!request.headers.get('content-type')?.startsWith('multipart/form-data') || !request.body) {
+            return NextResponse.json({ error: 'Formulaire multipart attendu' }, { status: 400 });
         }
 
-        if (!EMAIL_REGEX.test(userSaisie)) {
-            return NextResponse.json({ error: 'Adresse email invalide' }, { status: 400 });
-        }
-
-        const ext = path.extname(video.name).toLowerCase();
-        if (!ALLOWED_VIDEO_TYPES[ext]) {
+        // Refus immédiat d'un envoi manifestement trop gros (marge pour les champs texte)
+        const contentLength = Number(request.headers.get('content-length') || 0);
+        if (contentLength > MAX_VIDEO_SIZE + 1024 * 1024) {
             return NextResponse.json(
-                { error: `Format vidéo non supporté. Formats acceptés : ${Object.keys(ALLOWED_VIDEO_TYPES).join(', ')}` },
-                { status: 400 }
-            );
-        }
-
-        if (video.size > MAX_VIDEO_SIZE) {
-            return NextResponse.json(
-                { error: `La vidéo dépasse la taille maximale autorisée (${MAX_VIDEO_SIZE / (1024 * 1024)} Mo)` },
-                { status: 400 }
+                { error: `La vidéo dépasse la taille maximale autorisée (${MAX_SIZE_LABEL})` },
+                { status: 413 }
             );
         }
 
         await fs.promises.mkdir(VIDEO_DIR, { recursive: true });
 
-        const fileName = `${Date.now()}-${randomUUID()}${ext}`;
-        const filePath = path.join(VIDEO_DIR, fileName);
-        const buffer = Buffer.from(await video.arrayBuffer());
+        const upload = await receiveUpload(request);
+
+        // Toute réponse d'erreur à partir d'ici doit supprimer le fichier déjà écrit
+        const reject = async (error: string, status: number) => {
+            if (upload.fileName) await removeVideo(upload.fileName);
+            return NextResponse.json({ error }, { status });
+        };
+
+        const titre = upload.fields.titre?.trim();
+        const description = upload.fields.description?.trim() || null;
+        const userSaisie = upload.fields.userSaisie?.trim();
+
+        if (upload.tooLarge) {
+            return reject(`La vidéo dépasse la taille maximale autorisée (${MAX_SIZE_LABEL})`, 413);
+        }
+
+        if (!titre || !userSaisie || !upload.originalName) {
+            return reject('Titre, email et vidéo sont requis', 400);
+        }
+
+        if (!EMAIL_REGEX.test(userSaisie)) {
+            return reject('Adresse email invalide', 400);
+        }
+
+        if (!upload.fileName) {
+            return reject(`Format vidéo non supporté. Formats acceptés : ${UPLOAD_VIDEO_EXTENSIONS.join(', ')}`, 400);
+        }
 
         const query = `
             INSERT INTO t_campagne_com (titre, description, videoPath, userSaisie, dateSaisie)
@@ -95,11 +166,10 @@ export async function POST(request: NextRequest) {
 
         let result: ResultSetHeader;
         try {
-            await fs.promises.writeFile(filePath, buffer);
-            [result] = await pool.execute<ResultSetHeader>(query, [titre, description, fileName, userSaisie]);
+            [result] = await pool.execute<ResultSetHeader>(query, [titre, description, upload.fileName, userSaisie]);
         } catch (error) {
-            // Évite de laisser un fichier orphelin (ou partiellement écrit) dans VIDEO_DIR
-            await fs.promises.unlink(filePath).catch(() => {});
+            // Évite de laisser un fichier orphelin dans VIDEO_DIR
+            await removeVideo(upload.fileName);
             throw error;
         }
 

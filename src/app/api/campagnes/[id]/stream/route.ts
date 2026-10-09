@@ -4,6 +4,7 @@ import pool from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { NextRequest, NextResponse } from 'next/server';
 import { ALLOWED_VIDEO_TYPES, resolveVideoPath } from '@/lib/campagneStorage';
+import { verifyViewToken } from '@/lib/viewToken';
 
 // Interprète l'en-tête Range (RFC 7233, une seule plage) :
 // - null : en-tête absent ou mal formé, on renvoie le fichier complet (200)
@@ -34,24 +35,14 @@ function parseRange(header: string | null, size: number): { start: number; end: 
 }
 
 // GET - Diffuse le fichier vidéo d'une campagne.
-// Accès conditionné à la présence d'un `viewId` valide, obtenu via POST /api/campagnes/[id]/view
-// (formulaire nom/prénom/email obligatoire avant visionnage). Ce n'est pas une authentification :
-// un id de vue est un entier séquentiel, donc devinable — voir la documentation du projet.
+// Accès conditionné à un jeton signé et non expiré, obtenu via POST /api/campagnes/[id]/view
+// (formulaire nom/prénom/email obligatoire avant visionnage).
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     try {
         const { id } = await params;
-        const viewId = request.nextUrl.searchParams.get('viewId');
+        const token = request.nextUrl.searchParams.get('token');
 
-        if (!viewId) {
-            return NextResponse.json({ error: 'Accès refusé : formulaire de visionnage requis' }, { status: 403 });
-        }
-
-        const [viewRows] = await pool.execute<RowDataPacket[]>(
-            'SELECT id FROM t_campagne_view WHERE id = ? AND videoId = ?',
-            [viewId, id]
-        );
-
-        if (viewRows.length === 0) {
+        if (verifyViewToken(token, Number(id)) === null) {
             return NextResponse.json({ error: 'Accès refusé : formulaire de visionnage requis' }, { status: 403 });
         }
 

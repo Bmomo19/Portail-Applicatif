@@ -1,10 +1,10 @@
 import pool from '@/lib/db';
 import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { NextRequest, NextResponse } from 'next/server';
+import { createViewToken } from '@/lib/viewToken';
+import { EMAIL_REGEX } from '@/utils/campagne';
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-// POST - Enregistre l'identité du visiteur avant de lui donner accès à la vidéo
+// POST - Enregistre l'identité du visiteur et lui remet un jeton de visionnage signé
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     try {
         const { id } = await params;
@@ -29,31 +29,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             return NextResponse.json({ error: 'Campagne non trouvée' }, { status: 404 });
         }
 
-        const emailNormalized = email.toLowerCase();
+        const videoId: number = campagneRows[0].id;
 
-        // Un même email qui revoit une vidéo n'ajoute pas de ligne : on incrémente son compteur
-        const [existingRows] = await pool.execute<RowDataPacket[]>(
-            'SELECT id FROM t_campagne_view WHERE videoId = ? AND email = ?',
-            [id, emailNormalized]
+        // Une seule ligne par (vidéo, email), garantie par uq_campagne_view_video_email.
+        // La vue n'est pas comptée ici mais au lancement de la lecture (POST /view/play).
+        // LAST_INSERT_ID(id) fait renvoyer l'id de la ligne existante en cas de doublon.
+        const [result] = await pool.execute<ResultSetHeader>(
+            `INSERT INTO t_campagne_view (videoId, nomPrenom, email, nbVue, dateView)
+             VALUES (?, ?, ?, 0, NOW())
+             ON DUPLICATE KEY UPDATE nomPrenom = VALUES(nomPrenom), id = LAST_INSERT_ID(id)`,
+            [videoId, nomPrenom, email.toLowerCase()]
         );
 
-        let viewId: number;
-
-        if (existingRows.length > 0) {
-            viewId = existingRows[0].id;
-            await pool.execute(
-                'UPDATE t_campagne_view SET nbVue = nbVue + 1, nomPrenom = ?, dateView = NOW() WHERE id = ?',
-                [nomPrenom, viewId]
-            );
-        } else {
-            const [result] = await pool.execute<ResultSetHeader>(
-                'INSERT INTO t_campagne_view (videoId, nomPrenom, email, dateView) VALUES (?, ?, ?, NOW())',
-                [id, nomPrenom, emailNormalized]
-            );
-            viewId = result.insertId;
-        }
-
-        return NextResponse.json({ viewId }, { status: 201 });
+        return NextResponse.json({ token: createViewToken(result.insertId, videoId) }, { status: 201 });
     } catch (error) {
         console.error('Erreur lors de l\'enregistrement de la vue:', error);
         return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 });
