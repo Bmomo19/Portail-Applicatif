@@ -205,7 +205,7 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({
                                     value={formData.name}
                                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                     className="w-full px-4 py-2.5 text-sm font-semibold text-gray-700 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                    placeholder="Ex: Caisses"
+                                    placeholder="Ex: DOCH, DSI, etc."
                                 />
                                 {errors.name && <p className="mt-1 text-sm text-red-600">{errors.name}</p>}
                             </div>
