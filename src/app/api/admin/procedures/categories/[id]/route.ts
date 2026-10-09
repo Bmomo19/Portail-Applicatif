@@ -3,7 +3,7 @@ import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { NextRequest, NextResponse } from 'next/server';
 import { mysqlErrorCode } from '@/lib/httpError';
 
-// PUT - Renommer une catégorie
+// PUT - Renommer une direction
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     try {
         const { id } = await params;
@@ -20,20 +20,20 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         );
 
         if (result.affectedRows === 0) {
-            return NextResponse.json({ error: 'Catégorie non trouvée' }, { status: 404 });
+            return NextResponse.json({ error: 'Direction non trouvée' }, { status: 404 });
         }
 
         return NextResponse.json({ success: true });
     } catch (error) {
         if (mysqlErrorCode(error) === 'ER_DUP_ENTRY') {
-            return NextResponse.json({ error: 'Cette catégorie existe déjà' }, { status: 400 });
+            return NextResponse.json({ error: 'Cette direction existe déjà' }, { status: 400 });
         }
         console.error('Erreur lors de la mise à jour de la catégorie:', error);
         return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 });
     }
 }
 
-// DELETE - Supprimer une catégorie vide
+// DELETE - Supprimer une direction vide
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     try {
         const { id } = await params;
@@ -45,7 +45,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
         if (Number(countRows[0].count) > 0) {
             return NextResponse.json(
-                { error: 'Impossible de supprimer une catégorie contenant des procédures' },
+                { error: 'Impossible de supprimer une direction contenant des procédures' },
                 { status: 400 }
             );
         }
@@ -53,7 +53,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
         const [result] = await pool.execute<ResultSetHeader>('DELETE FROM t_procedure_categorie WHERE id = ?', [id]);
 
         if (result.affectedRows === 0) {
-            return NextResponse.json({ error: 'Catégorie non trouvée' }, { status: 404 });
+            return NextResponse.json({ error: 'Direction non trouvée' }, { status: 404 });
         }
 
         return NextResponse.json({ success: true });

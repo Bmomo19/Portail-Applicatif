@@ -3,13 +3,13 @@ import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { NextRequest, NextResponse } from 'next/server';
 import { mysqlErrorCode } from '@/lib/httpError';
 import { removePdf } from '@/lib/procedureStorage';
-import { REFERENCE_REGEX } from '@/utils/procedure';
 import { EMAIL_REGEX } from '@/utils/validation';
 
-const METADATA_FIELDS = ['reference', 'titre', 'description', 'categorieId'];
+// La référence (PROC-<direction>-<numéro>) est attribuée à la création et ne change plus
+const METADATA_FIELDS = ['titre', 'description', 'categorieId'];
 
 // PUT - Met à jour une procédure : état (isactif, telechargementAutorise) et/ou métadonnées
-// (reference, titre, description, categorieId). Une modification des métadonnées exige userModif.
+// (titre, description, categorieId). Une modification des métadonnées exige userModif.
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     try {
         const { id } = await params;
@@ -29,24 +29,20 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         }
 
         if (METADATA_FIELDS.some((field) => body[field] !== undefined)) {
-            const reference = typeof body.reference === 'string' ? body.reference.trim().toUpperCase() : '';
             const titre = typeof body.titre === 'string' ? body.titre.trim() : '';
             const description = typeof body.description === 'string' ? body.description.trim() || null : null;
             const categorieId = Number(body.categorieId);
             const userModif = typeof body.userModif === 'string' ? body.userModif.trim() : '';
 
-            if (!reference || !titre || !userModif || !Number.isInteger(categorieId)) {
-                return NextResponse.json({ error: 'Référence, titre, catégorie et email sont requis' }, { status: 400 });
-            }
-            if (!REFERENCE_REGEX.test(reference)) {
-                return NextResponse.json({ error: 'Référence invalide (lettres, chiffres, « . », « - » et « _ »)' }, { status: 400 });
+            if (!titre || !userModif || !Number.isInteger(categorieId)) {
+                return NextResponse.json({ error: 'Titre, direction et email sont requis' }, { status: 400 });
             }
             if (!EMAIL_REGEX.test(userModif)) {
                 return NextResponse.json({ error: 'Adresse email invalide' }, { status: 400 });
             }
 
-            fields.push('reference = ?', 'titre = ?', 'description = ?', 'categorieId = ?', 'userModif = ?');
-            values.push(reference, titre, description, categorieId, userModif);
+            fields.push('titre = ?', 'description = ?', 'categorieId = ?', 'userModif = ?');
+            values.push(titre, description, categorieId, userModif);
         }
 
         if (fields.length === 0) {
@@ -67,8 +63,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
             }
         } catch (error) {
             const code = mysqlErrorCode(error);
-            if (code === 'ER_DUP_ENTRY') return NextResponse.json({ error: 'Cette référence est déjà utilisée' }, { status: 409 });
-            if (code === 'ER_NO_REFERENCED_ROW_2') return NextResponse.json({ error: 'Catégorie inconnue' }, { status: 400 });
+            if (code === 'ER_NO_REFERENCED_ROW_2') return NextResponse.json({ error: 'Direction inconnue' }, { status: 400 });
             throw error;
         }
 

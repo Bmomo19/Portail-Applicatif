@@ -3,7 +3,7 @@
 import { Procedure, ProcedureCategorie, ProcedureVersion } from '@/types/procedure';
 import { Loader2, Plus, Save, X, FileText, Pencil, Trash2, Upload, History } from 'lucide-react';
 import React, { useState } from 'react';
-import { PDF_EXTENSIONS, PDF_MAX_SIZE, REFERENCE_REGEX, VERSION_REGEX, nextVersion } from '@/utils/procedure';
+import { PDF_EXTENSIONS, PDF_MAX_SIZE, VERSION_REGEX, directionCode, nextVersion } from '@/utils/procedure';
 import { EMAIL_REGEX } from '@/utils/validation';
 import { getExtension } from '@/utils/file';
 import { readError, uploadWithProgress } from '@/utils/http';
@@ -17,7 +17,6 @@ interface AdminProceduresComponentProps {
 }
 
 const EMPTY_FORM = {
-    reference: '',
     titre: '',
     description: '',
     categorieId: '',
@@ -93,7 +92,6 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
         setFormData(procedure
             ? {
                 ...EMPTY_FORM,
-                reference: procedure.reference,
                 titre: procedure.titre,
                 description: procedure.description ?? '',
                 categorieId: String(procedure.categorieId),
@@ -114,14 +112,8 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
     const validateForm = () => {
         const newErrors: Record<string, string> = {};
 
-        if (!formData.reference.trim()) {
-            newErrors.reference = 'La référence est requise';
-        } else if (!REFERENCE_REGEX.test(formData.reference.trim())) {
-            newErrors.reference = 'Lettres, chiffres, « . », « - » et « _ » uniquement';
-        }
-
         if (!formData.titre.trim()) newErrors.titre = 'Le titre est requis';
-        if (!formData.categorieId) newErrors.categorieId = 'La catégorie est requise';
+        if (!formData.categorieId) newErrors.categorieId = 'La direction est requise';
 
         if (!formData.email.trim()) {
             newErrors.email = 'Votre email est requis';
@@ -152,7 +144,6 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        reference: formData.reference.trim(),
                         titre: formData.titre.trim(),
                         description: formData.description.trim(),
                         categorieId: Number(formData.categorieId),
@@ -166,7 +157,6 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
             } else if (pdfFile) {
                 // Champs texte avant le fichier : le serveur lit le corps au fil de l'eau
                 const body = new FormData();
-                body.append('reference', formData.reference.trim());
                 body.append('titre', formData.titre.trim());
                 body.append('description', formData.description.trim());
                 body.append('categorieId', formData.categorieId);
@@ -316,6 +306,12 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
         );
     }
 
+    // Création : aperçu « PROC-<direction>-… », le numéro est attribué par le serveur
+    const selectedDirection = categories.find((category) => String(category.id) === formData.categorieId);
+    const referencePreview = editingProcedure
+        ? editingProcedure.reference
+        : selectedDirection ? `PROC-${directionCode(selectedDirection.name)}-…` : 'PROC-<direction>-…';
+
     const pdfInput = (
         <div>
             <label htmlFor="fichier" className="block text-sm font-medium text-gray-700 mb-2">
@@ -362,7 +358,7 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
                 <button
                     onClick={() => openModal()}
                     disabled={categories.length === 0}
-                    title={categories.length === 0 ? 'Créez d\'abord une catégorie (en bas de page)' : undefined}
+                    title={categories.length === 0 ? 'Créez d\'abord une direction (en bas de page)' : undefined}
                     className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
                 >
                     <Plus size={20} />
@@ -390,7 +386,7 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
                         <tr>
                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Référence</th>
                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Titre</th>
-                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Catégorie</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Direction</th>
                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Version</th>
                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mise à jour</th>
                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Statut</th>
@@ -403,7 +399,7 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
                             <tr>
                                 <td colSpan={8} className="px-6 py-12 text-center text-gray-500">
                                     {categories.length === 0
-                                        ? 'Commencez par créer une catégorie (en bas de page), puis ajoutez vos procédures.'
+                                        ? 'Commencez par créer une direction (en bas de page), puis ajoutez vos procédures.'
                                         : 'Aucune procédure. Cliquez sur « Ajouter une procédure » pour commencer.'}
                                 </td>
                             </tr>
@@ -474,7 +470,7 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
                                             <button
                                                 onClick={() => openModal(procedure)}
                                                 className="text-gray-600 hover:text-gray-800 p-1 hover:bg-gray-100 rounded transition-colors inline-flex"
-                                                title="Modifier la référence, le titre, la description ou la catégorie"
+                                                title="Modifier la référence, le titre, la description ou la direction"
                                             >
                                                 <Pencil size={18} />
                                             </button>
@@ -510,14 +506,16 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <div className="md:col-span-2">
                                         <label htmlFor="reference" className="block text-sm font-medium text-gray-700 mb-2">
-                                            Référence <span className="text-red-500">*</span>
+                                            Référence
                                         </label>
-                                        <input type="text" id="reference" value={formData.reference}
-                                            onChange={(e) => setFormData({ ...formData, reference: e.target.value.toUpperCase() })}
-                                            className={`${inputClass(!!errors.reference)} font-mono`}
-                                            placeholder="Ex: PROC-RH-001"
+                                        <input type="text" id="reference" disabled value={referencePreview}
+                                            className={`${inputClass(false)} font-mono disabled:bg-gray-100 disabled:text-gray-500`}
                                         />
-                                        {errors.reference && <p className="mt-1 text-sm text-red-600">{errors.reference}</p>}
+                                        <p className="mt-1 text-xs text-gray-500">
+                                            {editingProcedure
+                                                ? 'Attribuée à la création, elle ne change plus'
+                                                : "Attribuée automatiquement à l'enregistrement"}
+                                        </p>
                                     </div>
                                     <div>
                                         <label htmlFor="version" className="block text-sm font-medium text-gray-700 mb-2">
@@ -557,13 +555,13 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
 
                                 <div>
                                     <label htmlFor="categorieId" className="block text-sm font-medium text-gray-700 mb-2">
-                                        Catégorie <span className="text-red-500">*</span>
+                                        Direction <span className="text-red-500">*</span>
                                     </label>
                                     <select id="categorieId" value={formData.categorieId}
                                         onChange={(e) => setFormData({ ...formData, categorieId: e.target.value })}
                                         className={inputClass(!!errors.categorieId)}
                                     >
-                                        <option value="">Sélectionner une catégorie</option>
+                                        <option value="">Sélectionner une direction</option>
                                         {categories.map((category) => (
                                             <option key={category.id} value={category.id}>{category.name}</option>
                                         ))}

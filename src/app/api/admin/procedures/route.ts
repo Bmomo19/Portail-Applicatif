@@ -1,10 +1,10 @@
 import pool from '@/lib/db';
 import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { NextRequest, NextResponse } from 'next/server';
-import { mysqlErrorCode } from '@/lib/httpError';
+import { HttpError } from '@/lib/httpError';
 import { PDF_UPLOAD_OPTIONS, checkPdfUpload, mapProcedureRow, removePdf } from '@/lib/procedureStorage';
 import { checkMultipartRequest, receiveFileUpload } from '@/lib/upload';
-import { PDF_MAX_SIZE, REFERENCE_REGEX, VERSION_REGEX } from '@/utils/procedure';
+import { PDF_MAX_SIZE, VERSION_REGEX, formatReference } from '@/utils/procedure';
 import { EMAIL_REGEX } from '@/utils/validation';
 
 // GET - Liste de toutes les procédures, actives ou non (admin)
@@ -28,21 +28,18 @@ export async function GET() {
     }
 }
 
-// POST - Ajouter une procédure (multipart : métadonnées + fichier PDF)
+// POST - Ajouter une procédure (multipart : métadonnées + fichier PDF).
+// La référence est attribuée automatiquement : PROC-<direction>-<numéro>.
 export async function POST(request: NextRequest) {
+    let fileName: string | null = null;
+
     try {
         const invalid = checkMultipartRequest(request, PDF_MAX_SIZE, 'Le PDF');
         if (invalid) return invalid;
 
         const upload = await receiveFileUpload(request, PDF_UPLOAD_OPTIONS);
+        fileName = upload.fileName;
 
-        // Toute réponse d'erreur à partir d'ici doit supprimer le fichier déjà écrit
-        const reject = async (error: string, status: number) => {
-            if (upload.fileName) await removePdf(upload.fileName);
-            return NextResponse.json({ error }, { status });
-        };
-
-        const reference = upload.fields.reference?.trim().toUpperCase();
         const titre = upload.fields.titre?.trim();
         const description = upload.fields.description?.trim() || null;
         const categorieId = parseInt(upload.fields.categorieId ?? '', 10);
@@ -50,40 +47,71 @@ export async function POST(request: NextRequest) {
         const userSaisie = upload.fields.userSaisie?.trim();
         const telechargementAutorise = upload.fields.telechargementAutorise === '0' ? 0 : 1;
 
-        if (!reference || !titre || !userSaisie || Number.isNaN(categorieId)) {
-            return reject('Référence, titre, catégorie et email sont requis', 400);
+        if (!titre || !userSaisie || Number.isNaN(categorieId)) {
+            throw new HttpError(400, 'Titre, direction et email sont requis');
         }
-        if (!REFERENCE_REGEX.test(reference)) {
-            return reject('Référence invalide (lettres, chiffres, « . », « - » et « _ », 50 caractères maximum)', 400);
-        }
-        if (!VERSION_REGEX.test(version)) {
-            return reject('Numéro de version invalide (ex. 1.0)', 400);
-        }
-        if (!EMAIL_REGEX.test(userSaisie)) {
-            return reject('Adresse email invalide', 400);
-        }
+        if (!VERSION_REGEX.test(version)) throw new HttpError(400, 'Numéro de version invalide (ex. 1.0)');
+        if (!EMAIL_REGEX.test(userSaisie)) throw new HttpError(400, 'Adresse email invalide');
 
         const pdfError = await checkPdfUpload(upload);
-        if (pdfError) return reject(pdfError.error, pdfError.status);
+        if (pdfError) throw new HttpError(pdfError.status, pdfError.error);
 
+        const connection = await pool.getConnection();
         try {
-            const [result] = await pool.execute<ResultSetHeader>(
+            await connection.beginTransaction();
+
+            // Verrou sur la direction : les créations simultanées dans une même direction
+            // sont sérialisées, deux procédures ne peuvent pas recevoir le même numéro.
+            const [directions] = await connection.execute<RowDataPacket[]>(
+                'SELECT nom FROM t_procedure_categorie WHERE id = ? FOR UPDATE',
+                [categorieId]
+            );
+            if (directions.length === 0) throw new HttpError(400, 'Direction inconnue');
+
+            // Numéro suivant du compteur ; une référence saisie à la main avant l'automatisation
+            // peut déjà occuper un numéro : on passe alors au suivant.
+            let reference = '';
+            for (let attempt = 0; attempt < 1000; attempt++) {
+                const [counter] = await connection.execute<ResultSetHeader>(
+                    'UPDATE t_procedure_categorie SET dernierNumero = LAST_INSERT_ID(dernierNumero + 1) WHERE id = ?',
+                    [categorieId]
+                );
+                const candidate = formatReference(directions[0].nom, counter.insertId);
+                const [taken] = await connection.execute<RowDataPacket[]>(
+                    'SELECT id FROM t_procedure WHERE reference = ?',
+                    [candidate]
+                );
+                if (taken.length === 0) {
+                    reference = candidate;
+                    break;
+                }
+            }
+            if (!reference) throw new Error("Impossible d'attribuer une référence libre");
+
+            const [result] = await connection.execute<ResultSetHeader>(
                 `INSERT INTO t_procedure
                     (reference, titre, description, categorieId, version, pdfPath, telechargementAutorise,
                      userVersion, dateVersion, userSaisie, dateSaisie)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, NOW())`,
-                [reference, titre, description, categorieId, version, upload.fileName,
+                [reference, titre, description, categorieId, version, fileName,
                     telechargementAutorise, userSaisie, userSaisie]
             );
-            return NextResponse.json({ id: result.insertId }, { status: 201 });
+
+            await connection.commit();
+            return NextResponse.json({ id: result.insertId, reference }, { status: 201 });
         } catch (error) {
-            const code = mysqlErrorCode(error);
-            if (code === 'ER_DUP_ENTRY') return reject(`La référence ${reference} est déjà utilisée`, 409);
-            if (code === 'ER_NO_REFERENCED_ROW_2') return reject('Catégorie inconnue', 400);
-            await removePdf(upload.fileName as string);
+            await connection.rollback();
             throw error;
+        } finally {
+            connection.release();
         }
     } catch (error) {
+        // Le fichier n'est référencé nulle part si la création échoue
+        if (fileName) await removePdf(fileName);
+
+        if (error instanceof HttpError) {
+            return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         console.error('Erreur lors de la création de la procédure:', error);
         return NextResponse.json({ error: 'Erreur lors de la création de la procédure' }, { status: 500 });
     }

@@ -58,6 +58,7 @@ const ProceduresAdminPage: React.FC = () => {
                     isLoading={isLoading}
                     apiBase="/api/admin/procedures/categories"
                     itemLabel="procédures"
+                    entityLabel="direction"
                     allowEdit
                 />
             </div>

@@ -4,8 +4,22 @@ export const PDF_EXTENSIONS = ['.pdf'];
 
 export const PDF_MAX_SIZE = 50 * 1024 * 1024; // 50 Mo
 
-// Ex. PROC-RH-001 : lettres, chiffres, point, tiret et tiret bas
-export const REFERENCE_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/;
+// Code de direction utilisé dans la référence : majuscules sans accents, chiffres et tirets
+// (« DSI » → DSI, « Ressources humaines » → RESSOURCES-HUMAINES)
+export function directionCode(nomDirection: string): string {
+  const code = nomDirection
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .slice(0, 30)
+    .replace(/^-+|-+$/g, '');
+  return code || 'DIR';
+}
+
+// Référence attribuée automatiquement à la création : PROC-<direction>-<numéro sur 3 chiffres>
+export function formatReference(nomDirection: string, numero: number): string {
+  return `PROC-${directionCode(nomDirection)}-${String(numero).padStart(3, '0')}`;
+}
 
 // Ex. 1, 1.0, 2.3.1
 export const VERSION_REGEX = /^\d{1,4}(\.\d{1,4}){0,2}$/;

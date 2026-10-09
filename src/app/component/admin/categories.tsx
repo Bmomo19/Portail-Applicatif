@@ -16,6 +16,7 @@ interface AdminCategoriesComponentProps {
     apiBase?: string;    // ex. '/api/admin/categories'
     itemLabel?: string;  // ex. 'rapports'
     allowEdit?: boolean; // modification/suppression (désactivées côté Reporting)
+    entityLabel?: string; // terme affiché, féminin : 'catégorie', 'direction'
 }
 
 const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({
@@ -25,7 +26,9 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({
     apiBase = '/api/admin/categories',
     itemLabel = 'rapports',
     allowEdit = false,
+    entityLabel = 'catégorie',
 }) => {
+    const entityTitle = entityLabel.charAt(0).toUpperCase() + entityLabel.slice(1);
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingCategory, setEditingCategory] = useState<AdminCategory | null>(null);
@@ -97,7 +100,7 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({
     };
 
     const handleDelete = async (categoryId: string | number) => {
-        if (!confirm('Êtes-vous sûr de vouloir supprimer cette catégorie ?')) {
+        if (!confirm(`Êtes-vous sûr de vouloir supprimer cette ${entityLabel} ?`)) {
             return;
         }
 
@@ -130,9 +133,9 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({
         <div className="container mx-auto px-4 py-8">
             <div className="flex justify-between items-center mb-8">
                 <div>
-                    <h1 className="text-4xl font-bold text-gray-800 mb-4">Gestion des Catégories</h1>
+                    <h1 className="text-4xl font-bold text-gray-800 mb-4">Gestion des {entityTitle}s</h1>
                     <p className="mt-1 text-xl text-gray-600">
-                        {categories.length} catégorie{categories.length > 1 ? 's' : ''}
+                        {categories.length} {entityLabel}{categories.length > 1 ? 's' : ''}
                     </p>
                 </div>
                 <button
@@ -140,7 +143,7 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({
                     className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
                 >
                     <Plus size={20} />
-                    Ajouter une catégorie
+                    Ajouter une {entityLabel}
                 </button>
             </div>
 
@@ -188,7 +191,7 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({
                     <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full">
                         <div className="px-6 py-4 border-b flex items-center text-gray-700 justify-between bg-linear-to-r from-blue-50 to-white">
                             <h2 className="text-xl font-semibold">
-                                {editingCategory ? 'Modifier la catégorie' : 'Nouvelle catégorie'}
+                                {editingCategory ? `Modifier la ${entityLabel}` : `Nouvelle ${entityLabel}`}
                             </h2>
                             <button onClick={closeModal} disabled={isSaving} className='text-gray-400 hover:text-gray-600 transition-colors'>
                                 <X size={24} />
