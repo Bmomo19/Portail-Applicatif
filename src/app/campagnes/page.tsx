@@ -13,6 +13,7 @@ export default function CampagnesPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         fetchCampagnes();
@@ -20,12 +21,17 @@ export default function CampagnesPage() {
 
     const fetchCampagnes = async () => {
         setIsLoading(true);
+        setError(null);
         try {
             const res = await fetch('/api/campagnes');
             const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.error || `Erreur ${res.status}`);
+            }
             setCampagnes(data.campagnes || []);
         } catch (err) {
             console.error('Erreur lors du chargement des campagnes:', err);
+            setError(err instanceof Error ? err.message : 'Erreur inconnue');
         } finally {
             setIsLoading(false);
         }
@@ -113,6 +119,16 @@ export default function CampagnesPage() {
                         {[1, 2, 3, 4, 5, 6].map(i => (
                             <div key={i} className="bg-gray-100 rounded-lg h-64 animate-pulse" />
                         ))}
+                    </div>
+                ) : error ? (
+                    <div className="text-center py-12">
+                        <p className="text-red-600 mb-4">Impossible de charger les vidéos : {error}</p>
+                        <button
+                            onClick={fetchCampagnes}
+                            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                        >
+                            Réessayer
+                        </button>
                     </div>
                 ) : filteredCampagnes.length === 0 ? (
                     <div className="text-center py-12 text-gray-500">

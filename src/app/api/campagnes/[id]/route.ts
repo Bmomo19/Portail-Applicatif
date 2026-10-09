@@ -8,7 +8,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         const { id } = await params;
 
         const query = `
-            SELECT id, titre, description, telechargementAutorise, userSaisie, dateSaisie, userModif, dateModif
+            SELECT id, titre, description, telechargementAutorise, dateSaisie, dateModif
             FROM t_campagne_com
             WHERE id = ? AND (isactif = 1 OR isactif IS NULL)
         `;

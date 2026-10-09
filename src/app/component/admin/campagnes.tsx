@@ -8,12 +8,13 @@ import ExcelJS from 'exceljs';
 interface AdminCampagnesComponentProps {
     campagnes: Campagne[];
     isLoading: boolean;
+    loadError?: string | null;
     fetchCampagnes: () => Promise<void>;
 }
 
 const ALLOWED_EXTENSIONS = ['.mp4', '.webm', '.mov', '.avi', '.mkv'];
 
-const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campagnes, isLoading, fetchCampagnes }) => {
+const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campagnes, isLoading, loadError, fetchCampagnes }) => {
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [formData, setFormData] = useState({ titre: '', description: '', userSaisie: '' });
@@ -25,6 +26,8 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
     const [views, setViews] = useState<CampagneView[]>([]);
     const [isViewsLoading, setIsViewsLoading] = useState(false);
     const [viewsError, setViewsError] = useState<string | null>(null);
+
+    const [actionError, setActionError] = useState<string | null>(null);
 
     const openModal = () => {
         setFormData({ titre: '', description: '', userSaisie: '' });
@@ -106,7 +109,7 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
         setIsViewsLoading(true);
 
         try {
-            const res = await fetch(`/api/campagnes/${campagne.id}/views`);
+            const res = await fetch(`/api/admin/campagnes/${campagne.id}/views`);
             const data = await res.json();
 
             if (!res.ok) {
@@ -127,41 +130,37 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
         setViewsError(null);
     };
 
-    const handleToggleActive = async (campagne: Campagne) => {
+    const updateCampagne = async (
+        campagne: Campagne,
+        changes: { isactif?: boolean; telechargementAutorise?: boolean }
+    ) => {
+        setActionError(null);
         try {
             const response = await fetch(`/api/admin/campagnes/${campagne.id}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ isactif: !(campagne.isactif ?? true) }),
+                body: JSON.stringify(changes),
             });
 
             if (!response.ok) {
-                throw new Error('Erreur lors de la mise à jour');
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.error || 'Erreur lors de la mise à jour');
             }
 
             await fetchCampagnes();
         } catch (error) {
-            console.error('Error toggling active:', error);
+            console.error('Error updating campagne:', error);
+            setActionError(
+                `« ${campagne.titre} » : ${error instanceof Error ? error.message : 'Erreur inconnue'}`
+            );
         }
     };
 
-    const handleToggleDownload = async (campagne: Campagne) => {
-        try {
-            const response = await fetch(`/api/admin/campagnes/${campagne.id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ telechargementAutorise: !(campagne.telechargementAutorise ?? true) }),
-            });
+    const handleToggleActive = (campagne: Campagne) =>
+        updateCampagne(campagne, { isactif: !(campagne.isactif ?? true) });
 
-            if (!response.ok) {
-                throw new Error('Erreur lors de la mise à jour');
-            }
-
-            await fetchCampagnes();
-        } catch (error) {
-            console.error('Error toggling download:', error);
-        }
-    };
+    const handleToggleDownload = (campagne: Campagne) =>
+        updateCampagne(campagne, { telechargementAutorise: !(campagne.telechargementAutorise ?? true) });
 
     const exportViewsToExcel = async () => {
         if (!viewsCampagne || views.length === 0) return;
@@ -223,6 +222,20 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
                     Ajouter une video
                 </button>
             </div>
+
+            {(loadError || actionError) && (
+                <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start justify-between gap-4">
+                    <div className="text-sm text-red-600">
+                        {loadError && <p>Impossible de charger les vidéos : {loadError}</p>}
+                        {actionError && <p>{actionError}</p>}
+                    </div>
+                    {actionError && (
+                        <button onClick={() => setActionError(null)} className="text-red-400 hover:text-red-600 transition-colors" aria-label="Fermer">
+                            <X size={18} />
+                        </button>
+                    )}
+                </div>
+            )}
 
             <div className="bg-white rounded-lg shadow overflow-hidden">
                 <table className="w-full">

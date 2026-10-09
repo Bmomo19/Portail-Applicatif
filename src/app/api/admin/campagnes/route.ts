@@ -87,13 +87,21 @@ export async function POST(request: NextRequest) {
         const fileName = `${Date.now()}-${randomUUID()}${ext}`;
         const filePath = path.join(VIDEO_DIR, fileName);
         const buffer = Buffer.from(await video.arrayBuffer());
-        await fs.promises.writeFile(filePath, buffer);
 
         const query = `
             INSERT INTO t_campagne_com (titre, description, videoPath, userSaisie, dateSaisie)
             VALUES (?, ?, ?, ?, NOW())
         `;
-        const [result] = await pool.execute<ResultSetHeader>(query, [titre, description, fileName, userSaisie]);
+
+        let result: ResultSetHeader;
+        try {
+            await fs.promises.writeFile(filePath, buffer);
+            [result] = await pool.execute<ResultSetHeader>(query, [titre, description, fileName, userSaisie]);
+        } catch (error) {
+            // Évite de laisser un fichier orphelin (ou partiellement écrit) dans VIDEO_DIR
+            await fs.promises.unlink(filePath).catch(() => {});
+            throw error;
+        }
 
         return NextResponse.json({ id: result.insertId }, { status: 201 });
     } catch (error) {

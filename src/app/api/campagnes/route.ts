@@ -10,9 +10,7 @@ export async function GET() {
                 c.id,
                 c.titre,
                 c.description,
-                c.userSaisie,
                 c.dateSaisie,
-                c.userModif,
                 c.dateModif,
                 CAST(COALESCE(SUM(v.nbVue), 0) AS UNSIGNED) as viewCount
             FROM t_campagne_com c

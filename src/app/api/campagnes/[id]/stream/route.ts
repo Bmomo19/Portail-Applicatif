@@ -5,6 +5,34 @@ import { RowDataPacket } from 'mysql2';
 import { NextRequest, NextResponse } from 'next/server';
 import { ALLOWED_VIDEO_TYPES, resolveVideoPath } from '@/lib/campagneStorage';
 
+// Interprète l'en-tête Range (RFC 7233, une seule plage) :
+// - null : en-tête absent ou mal formé, on renvoie le fichier complet (200)
+// - 'invalid' : plage non satisfaisable (416)
+function parseRange(header: string | null, size: number): { start: number; end: number } | 'invalid' | null {
+    if (!header) return null;
+
+    const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+    if (!match || (match[1] === '' && match[2] === '')) return null;
+
+    let start: number;
+    let end: number;
+
+    if (match[1] === '') {
+        // Plage suffixe "bytes=-N" : les N derniers octets
+        const suffixLength = parseInt(match[2], 10);
+        if (suffixLength === 0) return 'invalid';
+        start = Math.max(size - suffixLength, 0);
+        end = size - 1;
+    } else {
+        start = parseInt(match[1], 10);
+        end = match[2] === '' ? size - 1 : Math.min(parseInt(match[2], 10), size - 1);
+    }
+
+    if (start >= size || start > end) return 'invalid';
+
+    return { start, end };
+}
+
 // GET - Diffuse le fichier vidéo d'une campagne.
 // Accès conditionné à la présence d'un `viewId` valide, obtenu via POST /api/campagnes/[id]/view
 // (formulaire nom/prénom/email obligatoire avant visionnage). Ce n'est pas une authentification :
@@ -47,7 +75,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
         const ext = videoPath.slice(videoPath.lastIndexOf('.')).toLowerCase();
         const contentType = ALLOWED_VIDEO_TYPES[ext] || 'application/octet-stream';
-        const range = request.headers.get('range');
+        const range = parseRange(request.headers.get('range'), stat.size);
+
+        if (range === 'invalid') {
+            return new NextResponse(null, {
+                status: 416,
+                headers: { 'Content-Range': `bytes */${stat.size}` },
+            });
+        }
 
         if (!range) {
             const stream = Readable.toWeb(fs.createReadStream(videoPath)) as unknown as ReadableStream;
@@ -61,9 +96,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             });
         }
 
-        const match = /bytes=(\d*)-(\d*)/.exec(range);
-        const start = match && match[1] ? parseInt(match[1], 10) : 0;
-        const end = match && match[2] ? parseInt(match[2], 10) : stat.size - 1;
+        const { start, end } = range;
         const chunkSize = end - start + 1;
 
         const stream = Readable.toWeb(fs.createReadStream(videoPath, { start, end })) as unknown as ReadableStream;
