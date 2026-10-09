@@ -5,6 +5,7 @@ import { Loader2, Plus, Save, X, Eye, Users, Download, Pencil, Trash2 } from 'lu
 import React, { useState } from 'react';
 import ExcelJS from 'exceljs';
 import { EMAIL_REGEX, MAX_VIDEO_SIZE, UPLOAD_VIDEO_EXTENSIONS, getExtension } from '@/utils/campagne';
+import { readError, uploadWithProgress } from '@/utils/http';
 
 interface AdminCampagnesComponentProps {
     campagnes: Campagne[];
@@ -14,37 +15,6 @@ interface AdminCampagnesComponentProps {
 }
 
 const EMPTY_FORM = { titre: '', description: '', email: '' };
-
-async function readError(response: Response, fallback: string): Promise<string> {
-    const data = await response.json().catch(() => ({}));
-    return data.error || fallback;
-}
-
-// fetch() ne donne pas accès à la progression de l'envoi : on passe par XMLHttpRequest
-function uploadWithProgress(body: FormData, onProgress: (percent: number) => void): Promise<void> {
-    return new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/admin/campagnes');
-        xhr.upload.onprogress = (e) => {
-            if (e.lengthComputable) onProgress(Math.round((e.loaded * 100) / e.total));
-        };
-        xhr.onload = () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-                resolve();
-                return;
-            }
-            let message = `Erreur ${xhr.status} lors de l'envoi`;
-            try {
-                message = JSON.parse(xhr.responseText).error || message;
-            } catch {
-                // Réponse non JSON : on garde le message générique
-            }
-            reject(new Error(message));
-        };
-        xhr.onerror = () => reject(new Error('Erreur réseau pendant l\'envoi de la vidéo'));
-        xhr.send(body);
-    });
-}
 
 const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campagnes, isLoading, loadError, fetchCampagnes }) => {
 
@@ -142,7 +112,7 @@ const AdminCampagnesComponent: React.FC<AdminCampagnesComponentProps> = ({ campa
                 body.append('video', videoFile);
 
                 setUploadProgress(0);
-                await uploadWithProgress(body, setUploadProgress);
+                await uploadWithProgress('/api/admin/campagnes', body, setUploadProgress);
             }
 
             await fetchCampagnes();

@@ -247,6 +247,12 @@ const HomePage: React.FC = () => {
                     applink: "/campagnes",
                     description: "Consulter les vidéos de communication interne",
                   }} viewMode={viewMode} onClick={handleAppClick} isFavorite={favorites.includes(applications.length + 3)} onToggleFavorite={(e) => toggleFavorite(applications.length + 3, e)} />
+                  <ApplicationCard key={applications.length + 4} application={{
+                    id: applications.length + 4,
+                    appname: "Espace Procédures",
+                    applink: "/procedures",
+                    description: "Consulter les procédures internes",
+                  }} viewMode={viewMode} onClick={handleAppClick} isFavorite={favorites.includes(applications.length + 4)} onToggleFavorite={(e) => toggleFavorite(applications.length + 4, e)} />
                 </>
               )}
 

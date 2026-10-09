@@ -46,7 +46,7 @@ const ReportsAdminPage: React.FC = () => {
                     <SquareArrowLeft />
                 </button>
                 <AdminReportComponent categories={categories} reports={reports} isLoading={isLoading} fetchData={fetchData} />
-                <AdminCategoriesComponent categories={categories} fetchCategories={fetchData} isLoading={isLoading} />
+                <AdminCategoriesComponent categories={categories.map((c) => ({ id: c.id, name: c.name, count: c.report_count }))} fetchCategories={fetchData} isLoading={isLoading} />
             </div>
         </div>
     )

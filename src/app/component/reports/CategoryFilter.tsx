@@ -1,15 +1,16 @@
 'use client';
 
-import { ReportCategory } from '@/types/reports';
 import { BarChart3 } from 'lucide-react';
 
 interface CategoryFilterProps {
-    categories: ReportCategory[];
+    categories: { id: string; name: string }[];
     selected: string | null;
     onSelect: (categoryId: string | null) => void;
+    allLabel?: string;
 }
 
-export function CategoryFilter({ categories, selected, onSelect }: CategoryFilterProps) {
+// Onglets de filtrage par catégorie (Espace Reporting, Espace Procédures)
+export function CategoryFilter({ categories, selected, onSelect, allLabel = 'Tous les rapports' }: CategoryFilterProps) {
     return (
         <div className="flex gap-3 mb-8 overflow-x-auto pb-2 scrollbar-thin">
             <button
@@ -20,7 +21,7 @@ export function CategoryFilter({ categories, selected, onSelect }: CategoryFilte
                     }`}
             >
                 <BarChart3 size={18} />
-                Tous les rapports
+                {allLabel}
             </button>
 
             {categories?.map((category) => {

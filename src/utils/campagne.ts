@@ -5,9 +5,5 @@ export const UPLOAD_VIDEO_EXTENSIONS = ['.mp4', '.webm'];
 
 export const MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500 Mo
 
-export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export function getExtension(fileName: string): string {
-  const index = fileName.lastIndexOf('.');
-  return index === -1 ? '' : fileName.slice(index).toLowerCase();
-}
+export { EMAIL_REGEX } from '@/utils/validation';
+export { getExtension } from '@/utils/file';

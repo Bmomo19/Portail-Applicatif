@@ -2,25 +2,40 @@
 
 import React, { useState } from 'react';
 import { Plus, Edit, Trash2, Save, X, Loader2 } from 'lucide-react';
-import { ReportCategory } from '@/types/reports';
 
-interface AdminCategoriesComponentProps {
-    categories: ReportCategory[];
-    fetchCategories: () => Promise<void>;
-    isLoading: boolean;
+export interface AdminCategory {
+    id: string | number;
+    name: string;
+    count: number; // nombre d'éléments rattachés à la catégorie
 }
 
-const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({ categories, fetchCategories, isLoading }) => {
+interface AdminCategoriesComponentProps {
+    categories: AdminCategory[];
+    fetchCategories: () => Promise<void>;
+    isLoading: boolean;
+    apiBase?: string;    // ex. '/api/admin/categories'
+    itemLabel?: string;  // ex. 'rapports'
+    allowEdit?: boolean; // modification/suppression (désactivées côté Reporting)
+}
+
+const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({
+    categories,
+    fetchCategories,
+    isLoading,
+    apiBase = '/api/admin/categories',
+    itemLabel = 'rapports',
+    allowEdit = false,
+}) => {
 
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [editingCategory, setEditingCategory] = useState<ReportCategory | null>(null);
+    const [editingCategory, setEditingCategory] = useState<AdminCategory | null>(null);
     const [formData, setFormData] = useState({ name: '' });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [isSaving, setIsSaving] = useState(false);
 
 
 
-    const openModal = (category?: ReportCategory) => {
+    const openModal = (category?: AdminCategory) => {
         if (category) {
             setEditingCategory(category);
             setFormData({
@@ -55,8 +70,8 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({ cat
 
         try {
             const url = editingCategory
-                ? `/api/admin/categories/${editingCategory.id}`
-                : '/api/admin/categories';
+                ? `${apiBase}/${editingCategory.id}`
+                : apiBase;
 
             const method = editingCategory ? 'PUT' : 'POST';
 
@@ -81,13 +96,13 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({ cat
         }
     };
 
-    const handleDelete = async (categoryId: string) => {
+    const handleDelete = async (categoryId: string | number) => {
         if (!confirm('Êtes-vous sûr de vouloir supprimer cette catégorie ?')) {
             return;
         }
 
         try {
-            const response = await fetch(`/api/admin/categories/${categoryId}`, {
+            const response = await fetch(`${apiBase}/${categoryId}`, {
                 method: 'DELETE',
             });
 
@@ -103,7 +118,7 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({ cat
         }
     };
 
-    if (isLoading) {
+    if (isLoading && categories.length === 0) {
         return (
             <div className="flex items-center justify-center min-h-screen">
                 <Loader2 size={48} className="text-blue-600 animate-spin" />
@@ -137,7 +152,7 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({ cat
                                 Nom
                             </th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                                Rapports
+                                {itemLabel.charAt(0).toUpperCase() + itemLabel.slice(1)}
                             </th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                                 Actions
@@ -149,14 +164,14 @@ const AdminCategoriesComponent: React.FC<AdminCategoriesComponentProps> = ({ cat
                             <tr key={category.id} className="hover:bg-gray-50">
                                 <td className="px-6 py-4 font-medium text-gray-900">{category.name}</td>
                                 <td className="px-6 py-4 text-gray-500">
-                                    {category.report_count} - rapports
+                                    {category.count} - {itemLabel}
                                 </td>
                                 <td className="px-6 py-4">
                                     <div className="flex gap-2">
-                                        <button disabled onClick={() => openModal(category)} className="text-blue-600 hover:text-blue-800 p-1 hover:bg-blue-50 rounded">
+                                        <button disabled={!allowEdit} onClick={() => openModal(category)} className="text-blue-600 hover:text-blue-800 p-1 hover:bg-blue-50 rounded">
                                             <Edit size={18} />
                                         </button>
-                                        <button disabled onClick={() => handleDelete(category.id)} className="text-red-600 hover:text-red-800 p-1 hover:bg-red-50 rounded">
+                                        <button disabled={!allowEdit} onClick={() => handleDelete(category.id)} className="text-red-600 hover:text-red-800 p-1 hover:bg-red-50 rounded">
                                             <Trash2 size={18} />
                                         </button>
                                     </div>

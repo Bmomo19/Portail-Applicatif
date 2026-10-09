@@ -1,5 +1,4 @@
-import fs from 'fs';
-import path from 'path';
+import { removeStoredFile, resolveStoredPath } from '@/lib/fileStorage';
 
 export { MAX_VIDEO_SIZE } from '@/utils/campagne';
 
@@ -15,12 +14,10 @@ export const ALLOWED_VIDEO_TYPES: Record<string, string> = {
   '.mkv': 'video/x-matroska',
 };
 
-// path.basename empêche toute tentative de traversée de répertoire (../..)
 export function resolveVideoPath(fileName: string): string {
-  return path.join(VIDEO_DIR, path.basename(fileName));
+  return resolveStoredPath(VIDEO_DIR, fileName);
 }
 
-// Supprime un fichier vidéo ; un fichier déjà absent n'est pas une erreur
 export async function removeVideo(fileName: string): Promise<void> {
-  await fs.promises.unlink(resolveVideoPath(fileName)).catch(() => {});
+  await removeStoredFile(VIDEO_DIR, fileName);
 }
