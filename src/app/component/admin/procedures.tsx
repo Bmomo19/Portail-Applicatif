@@ -537,7 +537,7 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
                                     <input type="text" id="titre" value={formData.titre}
                                         onChange={(e) => setFormData({ ...formData, titre: e.target.value })}
                                         className={inputClass(!!errors.titre)}
-                                        placeholder="Ex: Demande de congés"
+                                        placeholder="Ex: Procédure traitement sinistre"
                                     />
                                     {errors.titre && <p className="mt-1 text-sm text-red-600">{errors.titre}</p>}
                                 </div>
