@@ -8,7 +8,7 @@ export const PDF_MAX_SIZE = 50 * 1024 * 1024; // 50 Mo
 // (« DSI » → DSI, « Ressources humaines » → RESSOURCES-HUMAINES)
 export function directionCode(nomDirection: string): string {
   const code = nomDirection
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '-')
     .slice(0, 30)

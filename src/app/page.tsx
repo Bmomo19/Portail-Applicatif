@@ -8,6 +8,17 @@ import AssistanceCard from '@/app/component/AssistanceCard';
 import AssistanceModal from '@/app/component/AssistanceModal';
 import Image from 'next/image';
 
+// Espaces intégrés au portail : recherchables et ajoutables aux favoris comme les autres
+// applications. Ids négatifs, stables et sans collision avec les ids AUTO_INCREMENT de la base.
+const ESPACES_INTERNES: Application[] = [
+  { id: -1, appname: 'Espace Reporting', applink: '/reports', description: 'Accéder à tous vos rapports' },
+  { id: -2, appname: 'Espace Communication', applink: '/campagnes', description: 'Consulter les vidéos de communication interne' },
+  { id: -3, appname: 'Espace Procédures', applink: '/procedures', description: 'Consulter les procédures internes' },
+];
+
+// Comparaison insensible à la casse et aux accents (« procedure » trouve « Procédures »)
+const normaliser = (texte: string) => texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 const HomePage: React.FC = () => {
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
@@ -74,20 +85,26 @@ const HomePage: React.FC = () => {
     });
   };
 
-  const filteredApplications = applications
+  const allApplications = [...ESPACES_INTERNES, ...applications];
+  const recherche = normaliser(searchTerm);
+
+  const filteredApplications = allApplications
     .filter(app => {
-      const matchesSearch = app.appname.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        app.description?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = normaliser(app.appname).includes(recherche) ||
+        normaliser(app.description ?? '').includes(recherche);
       const matchesFavoriteFilter = !showOnlyFavorites || favorites.includes(app.id);
       return matchesSearch && matchesFavoriteFilter;
     })
     .sort((a, b) => {
-      // Trier : favoris en premier, puis par nom
+      // Trier : favoris en premier, puis espaces internes, puis par nom
       const aIsFav = favorites.includes(a.id);
       const bIsFav = favorites.includes(b.id);
+      if (aIsFav !== bIsFav) return aIsFav ? -1 : 1;
 
-      if (aIsFav && !bIsFav) return -1;
-      if (!aIsFav && bIsFav) return 1;
+      const aIsEspace = a.id < 0;
+      const bIsEspace = b.id < 0;
+      if (aIsEspace !== bIsEspace) return aIsEspace ? -1 : 1;
+
       return a.appname.localeCompare(b.appname);
     });
 
@@ -95,7 +112,8 @@ const HomePage: React.FC = () => {
     window.open(lien, '_blank', 'noopener,noreferrer');
   };
 
-  const favoriteCount = favorites.length;
+  // Ignore les favoris orphelins (application supprimée, anciens ids des espaces)
+  const favoriteCount = allApplications.filter(app => favorites.includes(app.id)).length;
 
   if (loading) {
     return (
@@ -233,30 +251,10 @@ const HomePage: React.FC = () => {
             }>
               {/* Carte Assistance toujours en premier */}
               {!searchTerm && !showOnlyFavorites && (
-                <>
-                  <AssistanceCard onClick={() => setShowAssistanceModal(true)} viewMode={viewMode} />
-                  <ApplicationCard key={applications.length + 2} application={{
-                    id: applications.length + 2,
-                    appname: "Espace Reporting",
-                    applink: "/reports",
-                    description: "Accéder à tous vos rapports",
-                  }} viewMode={viewMode} onClick={handleAppClick} isFavorite={favorites.includes(applications.length + 2)} onToggleFavorite={(e) => toggleFavorite(applications.length + 2, e)} />
-                  <ApplicationCard key={applications.length + 3} application={{
-                    id: applications.length + 3,
-                    appname: "Espace Communication",
-                    applink: "/campagnes",
-                    description: "Consulter les vidéos de communication interne",
-                  }} viewMode={viewMode} onClick={handleAppClick} isFavorite={favorites.includes(applications.length + 3)} onToggleFavorite={(e) => toggleFavorite(applications.length + 3, e)} />
-                  <ApplicationCard key={applications.length + 4} application={{
-                    id: applications.length + 4,
-                    appname: "Espace Procédures",
-                    applink: "/procedures",
-                    description: "Consulter les procédures internes",
-                  }} viewMode={viewMode} onClick={handleAppClick} isFavorite={favorites.includes(applications.length + 4)} onToggleFavorite={(e) => toggleFavorite(applications.length + 4, e)} />
-                </>
+                <AssistanceCard onClick={() => setShowAssistanceModal(true)} viewMode={viewMode} />
               )}
 
-              {/* Applications filtrées et triées */}
+              {/* Espaces internes et applications, filtrés et triés */}
               {filteredApplications.map((app) => (
                 <ApplicationCard key={app.id} application={app} viewMode={viewMode} onClick={handleAppClick} isFavorite={favorites.includes(app.id)} onToggleFavorite={(e) => toggleFavorite(app.id, e)} />
               ))}

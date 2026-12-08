@@ -470,7 +470,7 @@ const AdminProceduresComponent: React.FC<AdminProceduresComponentProps> = ({ pro
                                             <button
                                                 onClick={() => openModal(procedure)}
                                                 className="text-gray-600 hover:text-gray-800 p-1 hover:bg-gray-100 rounded transition-colors inline-flex"
-                                                title="Modifier la référence, le titre, la description ou la direction"
+                                                title="Modifier le titre, la description ou la direction"
                                             >
                                                 <Pencil size={18} />
                                             </button>
