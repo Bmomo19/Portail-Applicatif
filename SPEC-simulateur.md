@@ -1,6 +1,6 @@
 # Spec : Simulateur d'intérêt — V1
 
-Statut : validée le 2026-12-08
+Statut : validée et développée le 2026-12-08
 
 ## Objectif
 
@@ -18,7 +18,7 @@ La V1 couvre un seul produit : l'**épargne immobilière**, déclarée en dur. T
 |---|---|
 | Mode de versement | En une fois, mensuel, ou dépôt initial + mensuel |
 | Montant(s) | Seuls les champs utiles au mode choisi sont affichés. Entier en FCFA, de 1 à 1 000 000 000 |
-| Taux annuel | Saisi par l'utilisateur, sans valeur préremplie. Supérieur à 0, 30 % maximum, 2 décimales maximum, virgule ou point acceptés |
+| Taux annuel | Choisi dans une liste, de 0,5 % à 10 % par pas de 0,5. Aucun taux présélectionné |
 | Durée | Nombre entier, en mois ou en années. De 1 mois à 30 ans |
 | Mode d'intérêt | Simple ou composé |
 
@@ -104,15 +104,15 @@ export function simulerEpargne(parametres: ParametresEpargne): ResultatSimulatio
 
 ## Critères de réussite
 
-- [ ] Le simulateur apparaît sur la page d'accueil et se trouve en cherchant « simulateur » ou « interet ».
-- [ ] Les trois modes de versement n'affichent que leurs propres champs.
-- [ ] Les exemples A à D donnent exactement les montants du tableau, dans les tests et à l'écran.
-- [ ] La somme des lignes du tableau est égale à la synthèse.
-- [ ] Une saisie invalide affiche un message sous le champ concerné, sans résultat.
-- [ ] Modifier un paramètre après validation masque le résultat.
-- [ ] Les montants s'affichent au format « 1 250 000 FCFA ».
-- [ ] Le parcours se fait entièrement au clavier, et la page ne déborde pas à 375 px (le tableau peut défiler dans son cadre).
-- [ ] Types, lint et tests passent.
+- [x] Le simulateur apparaît sur la page d'accueil et se trouve en cherchant « simulateur » ou « interet ».
+- [x] Les trois modes de versement n'affichent que leurs propres champs.
+- [x] Les exemples A à D donnent exactement les montants du tableau, dans les tests et à l'écran.
+- [x] La somme des lignes du tableau est égale à la synthèse.
+- [x] Une saisie invalide affiche un message sous le champ concerné, sans résultat.
+- [x] Modifier un paramètre après validation masque le résultat.
+- [x] Les montants s'affichent au format « 1 250 000 FCFA ».
+- [x] Le parcours se fait entièrement au clavier, et la page ne déborde pas à 375 px (le tableau peut défiler dans son cadre).
+- [x] Types, lint et tests passent.
 
 ## Hors périmètre (reporté)
 
@@ -126,4 +126,5 @@ export function simulerEpargne(parametres: ParametresEpargne): ResultatSimulatio
 ## Décisions validées
 
 - Les versements mensuels sont comptés en début de mois.
-- Bornes de saisie : 30 % maximum, 30 ans maximum, 1 milliard de FCFA par montant.
+- Taux choisi dans une liste, de 0,5 % à 10 % par pas de 0,5 (remplace la saisie libre jusqu'à 30 %).
+- Bornes de saisie : 30 ans maximum, 1 milliard de FCFA par montant.

@@ -14,6 +14,7 @@ const ESPACES_INTERNES: Application[] = [
   { id: -1, appname: 'Espace Reporting', applink: '/reports', description: 'Accéder à tous vos rapports' },
   { id: -2, appname: 'Espace Communication', applink: '/campagnes', description: 'Consulter les vidéos de communication interne' },
   { id: -3, appname: 'Espace Procédures', applink: '/procedures', description: 'Consulter les procédures internes' },
+  { id: -4, appname: 'Simulateur d\'intérêt', applink: '/simulateur', description: 'Estimer les intérêts d\'une épargne' },
 ];
 
 // Comparaison insensible à la casse et aux accents (« procedure » trouve « Procédures »)
