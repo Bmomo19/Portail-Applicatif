@@ -1,25 +1,25 @@
-# Spec : Simulateur d'intérêt — V1
+# Spec : Simulateur d'intérêt — V2
 
-Statut : validée et développée le 2026-12-08
+Statut : V1 et V2 développées le 2026-12-08. Suite prévue : `SIMULATEUR-MODULES.md`
 
 ## Objectif
 
 Ajouter au portail un « Simulateur d'intérêt ». L'utilisateur décrit une épargne et voit ce qu'elle rapporte, année par année.
 
-La V1 couvre un seul produit : l'**épargne immobilière**, déclarée en dur. Tout est calculé dans le navigateur : pas d'API, pas de base de données, rien n'est enregistré.
+La V2 couvre cinq types d'épargne, déclarés en dur, chacun avec ses taux et ses limites : voir le tableau de `SPEC-simulateur-catalogue.md`. Hors épargne immobilière, ces valeurs sont **provisoires**. Tout est calculé dans le navigateur : pas d'API, pas de base de données, rien n'est enregistré.
 
 ### Parcours
 
 1. **Opération** : Épargne ou Crédit. Crédit est visible mais désactivé (« Bientôt disponible »).
-2. **Type d'épargne** : Épargne immobilière, seul choix en V1.
+2. **Type d'épargne** : immobilière, retraite, études, projet ou dépôt à terme. Changer de type garde la saisie, sauf un taux ou un mode de versement non autorisé.
 3. **Paramètres** :
 
 | Champ | Règle |
 |---|---|
-| Mode de versement | En une fois, mensuel, ou dépôt initial + mensuel |
-| Montant(s) | Seuls les champs utiles au mode choisi sont affichés. Entier en FCFA, de 1 à 1 000 000 000 |
-| Taux annuel | Choisi dans une liste, de 0,5 % à 10 % par pas de 0,5. Aucun taux présélectionné |
-| Durée | Nombre entier, en mois ou en années. De 1 mois à 30 ans |
+| Mode de versement | En une fois, mensuel, ou dépôt initial + mensuel, selon le type |
+| Montant(s) | Seuls les champs utiles au mode choisi sont affichés. Entier en FCFA, dans les limites du type, affichées sous le champ |
+| Taux annuel | Choisi dans la liste du type, par pas de 0,5. Aucun taux présélectionné |
+| Durée | Nombre entier, en mois ou en années, dans les limites du type |
 | Mode d'intérêt | Simple ou composé |
 
 4. **Valider** affiche le résultat. Modifier un paramètre ensuite masque le résultat jusqu'à la prochaine validation, pour ne jamais montrer un résultat qui ne correspond plus au formulaire.
@@ -117,7 +117,6 @@ export function simulerEpargne(parametres: ParametresEpargne): ResultatSimulatio
 ## Hors périmètre (reporté)
 
 - Crédit et types de prêt : le calcul est différent (échéancier, amortissement).
-- Autres types d'épargne : à ajouter une fois le premier validé.
 - Produits et taux en base, avec écran d'administration : prévu pour les versions suivantes.
 - Comparaison simple / composé côte à côte : utile, mais pas demandée pour la V1.
 - Export PDF ou Excel, graphique, historique des simulations : pas demandés pour la V1.
@@ -126,5 +125,5 @@ export function simulerEpargne(parametres: ParametresEpargne): ResultatSimulatio
 ## Décisions validées
 
 - Les versements mensuels sont comptés en début de mois.
-- Taux choisi dans une liste, de 0,5 % à 10 % par pas de 0,5 (remplace la saisie libre jusqu'à 30 %).
+- Épargne immobilière : taux choisi dans une liste, de 0,5 % à 10 % par pas de 0,5 (remplace la saisie libre jusqu'à 30 %).
 - Bornes de saisie : 30 ans maximum, 1 milliard de FCFA par montant.

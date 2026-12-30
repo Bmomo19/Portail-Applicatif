@@ -1,33 +1,30 @@
-# Plan : Simulateur d'intérêt — V1
+# Plan : Catalogue des types d'épargne — Simulateur V2
 
-Spec source : `SPEC-simulateur.md`
+Spec source : `SPEC-simulateur-catalogue.md` (le plan de la V1 est dans l'historique git, commit `0f73d83`)
 
 ## Vue d'ensemble
 
-Une page `/simulateur`, entièrement côté navigateur, qui calcule les intérêts d'une épargne immobilière. Le calcul est écrit et testé en premier, l'interface s'appuie dessus ensuite. L'entrée sur la page d'accueil arrive en dernier, pour ne jamais exposer un écran inachevé.
+Les limites aujourd'hui communes deviennent des champs portés par chaque type d'épargne. La validation puis le formulaire les lisent. Les quatre nouveaux types n'apparaissent à l'écran qu'une fois leurs règles appliquées.
 
 ## Décisions techniques
 
-- **Calcul en fonctions pures** dans `src/utils/simulateur.ts`, sans React : testable seul, et réutilisable côté serveur quand les produits passeront en base.
-- **Arithmétique presque entière** : on additionne les soldes mensuels, puis on multiplie par le taux en centièmes de pour cent et on divise par 120 000 en une seule fois. Cela évite les erreurs de virgule sur les arrondis (cas B composé : 47 062,5 donne 47 063).
-- **Le formulaire garde du texte, la validation produit des nombres** : `validerFormulaire` renvoie soit les paramètres typés, soit les erreurs par champ. Le calcul ne reçoit que des données valides.
-- **Une seule page, étapes affichées au fur et à mesure** : le choix de l'opération fait apparaître les types, puis les paramètres. Pas d'assistant multi-écrans.
-- **Produits déclarés dans une liste**, avec leur opération (épargne ou crédit). Pas d'autre abstraction pour le crédit en V1 : son calcul sera différent.
-- **Tests avec `node:test`**, sans dépendance. Les fichiers testés n'importent que des types via `@/`, car Node ne résout pas cet alias à l'exécution.
+- **`validerFormulaire(formulaire, produit)`** : le type choisi fournit toutes les limites. Les constantes communes disparaissent.
+- **`tauxProposes(produit)`** calcule la liste des taux, utilisée à la fois par l'écran et par la validation : les deux ne peuvent pas diverger. Le calcul part du nombre de pas, pas d'additions successives, pour éviter les erreurs de virgule.
+- **`adapterFormulaire(formulaire, produit)`**, fonction pure et testée, applique les règles de changement de type (taux et mode de versement).
+- **Mode de versement vérifié aussi à la validation**, pas seulement masqué à l'écran.
+- **`ProduitSimulateur` devient `ProduitEpargne`**. Le champ `operation` disparaît : les prêts auront leur propre structure en V3.
+- **`simulerEpargne` n'est pas modifiée.**
 
 ## Ordre
 
 ```
-T1 calcul ──→ T2 validation ──→ T3 formulaire ──→ T4 résultat ──→ T5 accueil et vérification finale
+T1 règles par type ──→ T2 formulaire ──→ T3 nouveaux types et vérification finale
 ```
-
-Tout est séquentiel. Le détail et les cases à cocher sont dans `tasks/todo.md`.
 
 ## Risques
 
 | Risque | Impact | Parade |
 |---|---|---|
-| Règle de calcul différente de celle pratiquée par le métier | Élevé | Faire confirmer les exemples A à D par le métier avant la mise en service |
-| Résultat pris pour une offre | Moyen | Mention « simulation indicative » toujours visible avec le résultat |
-| `allowImportingTsExtensions` modifie `tsconfig.json` | Faible | Option sans effet sur le code existant ; types vérifiés dès T1 |
-| `--experimental-strip-types` est expérimental dans Node 22 | Faible | Utilisé pour les tests seulement, jamais en production |
+| Valeurs provisoires mises en service | Élevé | Commentaire dans le code, rappel à la livraison, accord du métier exigé par la spec |
+| Régression sur l'épargne immobilière | Moyen | Les tests de la V1 sont conservés et lancés avec ce type |
+| Taux ou mode resté d'un type précédent | Moyen | `adapterFormulaire` testée, et validation qui refuse toute valeur hors du type |

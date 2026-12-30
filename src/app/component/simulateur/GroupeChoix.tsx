@@ -1,7 +1,6 @@
 interface Choix<T extends string> {
     valeur: T;
     libelle: string;
-    description?: string;
     desactive?: boolean;
 }
 
@@ -9,25 +8,31 @@ interface GroupeChoixProps<T extends string> {
     nom: string;
     titre: string;
     choix: Choix<T>[];
-    valeur: T | null;
+    valeur: T;
     onChange: (valeur: T) => void;
+    onglets?: boolean; // présentation en onglets, titre réservé aux lecteurs d'écran
 }
 
-// Boutons radio natifs présentés en cartes : navigation au clavier sans code supplémentaire
-export function GroupeChoix<T extends string>({ nom, titre, choix, valeur, onChange }: GroupeChoixProps<T>) {
+// Boutons radio natifs, masqués visuellement : navigation au clavier sans code supplémentaire
+export function GroupeChoix<T extends string>({ nom, titre, choix, valeur, onChange, onglets = false }: GroupeChoixProps<T>) {
+    const styleOption = ({ valeur: option, desactive }: Choix<T>) => {
+        if (onglets) {
+            if (desactive) return 'font-semibold text-gray-500 cursor-not-allowed';
+            return `font-semibold cursor-pointer ${option === valeur ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-600'}`;
+        }
+        return `border cursor-pointer ${option === valeur
+            ? 'border-blue-600 bg-blue-50 text-blue-700'
+            : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-50'}`;
+    };
+
     return (
         <fieldset className="min-w-0">
-            <legend className="text-sm font-medium text-gray-700 mb-2">{titre}</legend>
-            <div className="flex flex-col sm:flex-row gap-3">
+            <legend className={onglets ? 'sr-only' : 'text-sm font-medium text-gray-700 mb-2'}>{titre}</legend>
+            <div className={onglets ? 'flex gap-1 p-1 bg-gray-100 rounded-lg' : 'flex flex-wrap gap-2'}>
                 {choix.map((option) => (
                     <label
                         key={option.valeur}
-                        className={`flex flex-1 items-start gap-3 rounded-lg border p-4 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-blue-500 ${option.desactive
-                            ? 'border-gray-200 bg-gray-50 cursor-not-allowed'
-                            : valeur === option.valeur
-                                ? 'border-blue-600 bg-blue-50 cursor-pointer'
-                                : 'border-gray-300 bg-white hover:bg-gray-50 cursor-pointer'
-                            }`}
+                        className={`relative flex flex-auto items-center justify-center min-h-11 px-3 rounded-lg text-center transition-colors has-focus-visible:ring-2 has-focus-visible:ring-blue-500 ${styleOption(option)}`}
                     >
                         <input
                             type="radio"
@@ -36,14 +41,9 @@ export function GroupeChoix<T extends string>({ nom, titre, choix, valeur, onCha
                             checked={valeur === option.valeur}
                             disabled={option.desactive}
                             onChange={() => onChange(option.valeur)}
-                            className="mt-1 accent-blue-600 outline-none"
+                            className="sr-only"
                         />
-                        <span>
-                            <span className={`block font-semibold ${option.desactive ? 'text-gray-500' : 'text-gray-800'}`}>
-                                {option.libelle}
-                            </span>
-                            {option.description && <span className="block text-sm text-gray-500">{option.description}</span>}
-                        </span>
+                        {option.libelle}
                     </label>
                 ))}
             </div>

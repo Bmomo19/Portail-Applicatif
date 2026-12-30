@@ -3,11 +3,20 @@ export type ModeVersement = 'unique' | 'mensuel' | 'mixte'; // mixte : dépôt i
 export type ModeInteret = 'simple' | 'compose';
 export type UniteDuree = 'mois' | 'annees';
 
-export interface ProduitSimulateur {
+// Un champ par future colonne en base. Taux en % par an, montants en FCFA.
+export interface ProduitEpargne {
   id: string;
-  operation: Operation;
   nom: string;
   description: string;
+  tauxMin: number;
+  tauxMax: number;
+  tauxPas: number;
+  dureeMinMois: number;
+  dureeMaxMois: number;
+  versementInitialMin: number;
+  versementMensuelMin: number; // sans effet si seul le versement en une fois est autorisé
+  montantMax: number;
+  modesVersement: ModeVersement[];
 }
 
 // Saisie brute : du texte, tant qu'elle n'a pas été validée

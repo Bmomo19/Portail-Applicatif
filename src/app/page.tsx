@@ -7,6 +7,7 @@ import ApplicationCard from '@/app/component/ApplicationCard';
 import AssistanceCard from '@/app/component/AssistanceCard';
 import AssistanceModal from '@/app/component/AssistanceModal';
 import Image from 'next/image';
+import { normaliser } from '@/utils/texte';
 
 // Espaces intégrés au portail : recherchables et ajoutables aux favoris comme les autres
 // applications. Ids négatifs, stables et sans collision avec les ids AUTO_INCREMENT de la base.
@@ -14,11 +15,8 @@ const ESPACES_INTERNES: Application[] = [
   { id: -1, appname: 'Espace Reporting', applink: '/reports', description: 'Accéder à tous vos rapports' },
   { id: -2, appname: 'Espace Communication', applink: '/campagnes', description: 'Consulter les vidéos de communication interne' },
   { id: -3, appname: 'Espace Procédures', applink: '/procedures', description: 'Consulter les procédures internes' },
-  { id: -4, appname: 'Simulateur d\'intérêt', applink: '/simulateur', description: 'Estimer les intérêts d\'une épargne' },
+  { id: -4, appname: 'Simulateur d\'intérêt', applink: '/simulateur', description: 'Estimer les intérêts d\'une épargne ou d\'un prêt' },
 ];
-
-// Comparaison insensible à la casse et aux accents (« procedure » trouve « Procédures »)
-const normaliser = (texte: string) => texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const HomePage: React.FC = () => {
   const [applications, setApplications] = useState<Application[]>([]);
@@ -122,7 +120,7 @@ const HomePage: React.FC = () => {
         <Head>
           <title>Portail d&apos;Applications - Chargement...</title>
         </Head>
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+        <div className="min-h-screen bg-linear-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
           <div className="text-center">
             <Loader className="w-12 h-12 animate-spin text-blue-600 mx-auto mb-4" />
             <p className="text-lg text-gray-600">Chargement des applications...</p>
@@ -141,7 +139,7 @@ const HomePage: React.FC = () => {
         <link rel="icon" href="/favicon.ico" />
       </Head>
 
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+      <div className="min-h-screen bg-linear-to-br from-blue-50 to-indigo-100">
         <div className="container mx-auto px-6 py-8">
           {/* Header */}
           <div className="text-center mb-8">
@@ -160,7 +158,7 @@ const HomePage: React.FC = () => {
 
             {error && (
               <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg mb-6 max-w-2xl mx-auto flex items-center">
-                <AlertCircle className="w-5 h-5 mr-2 flex-shrink-0" />
+                <AlertCircle className="w-5 h-5 mr-2 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
